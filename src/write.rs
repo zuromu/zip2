@@ -755,6 +755,7 @@ impl<W: Write + Seek> ZipWriter<W> {
             language_encoding: None,
             encrypted_with_descriptor: None,
             file_comment_raw: None,
+            local_version_needed: None,
         });
         if options.extended_options.validate_extra_fields()
             && let Some(extra_fields) = options.extended_options.extra_fields()
@@ -1361,6 +1362,7 @@ impl<W: Write + Seek> ZipWriter<W> {
                 .encrypted()
                 .then(|| file.flags().is_using_data_descriptor()),
             file_comment_raw: language_encoding.and_then(|_| file.data.file_comment_raw.clone()),
+            local_version_needed: file.data.local_version_needed.get().copied(),
         };
 
         self.start_entry(name, options, Some(raw_values))?;
@@ -1623,6 +1625,7 @@ impl<W: Write + Seek> ZipWriter<W> {
             language_encoding: None,
             encrypted_with_descriptor: None,
             file_comment_raw: None,
+            local_version_needed: None,
         };
 
         self.start_entry(&file_name, options, Some(raw_values))?;
@@ -3354,7 +3357,11 @@ impl ZipFileData {
         self.data_start.take();
         self.data_start.get_or_init(|| data_start);
         let block = ZipLocalEntryBlock {
-            version_made_by: self.version_needed(),
+            version_made_by: self
+                .local_version_needed
+                .get()
+                .copied()
+                .unwrap_or_else(|| self.version_needed()),
             flags: self.flags(file_name_raw),
             compression_method,
             last_mod_time: last_modified_time.timepart(),
@@ -5999,6 +6006,23 @@ mod tests {
             name_and_language_encoding(bytes)?,
             ("café.txt".as_bytes().to_vec(), true)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn raw_copy_file_keeps_the_local_header_version_needed() -> ZipResult<()> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        writer.start_file("a.txt", SimpleFileOptions::default())?;
+        writer.write_all(b"hi")?;
+        let mut input = writer.finish()?.into_inner();
+        // Some zippers write a higher version-needed in the local header than in the
+        // central directory. A raw copy keeps both headers as they were.
+        input[4..6].copy_from_slice(&0x030a_u16.to_le_bytes());
+        let output = copied(
+            ZipArchive::new(Cursor::new(input.clone()))?,
+            |writer, file| writer.raw_copy_file(file),
+        )?;
+        assert_eq!(input, output);
         Ok(())
     }
 

@@ -271,6 +271,7 @@ fn central_header_to_zip_file_inner<R: Read>(
         header_start: offset.into(),
         central_header_start,
         data_start: OnceLock::new(),
+        local_version_needed: OnceLock::new(),
         external_attributes: external_file_attributes,
         large_file: false,
         extra_fields,

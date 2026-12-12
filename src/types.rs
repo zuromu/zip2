@@ -46,6 +46,9 @@ pub(crate) struct ZipRawValues {
     /// The copied entry's comment as stored, for a copy that keeps it: see
     /// `ZipFileData::file_comment_raw`. `None` writes the comment from the options.
     pub(crate) file_comment_raw: Option<Box<[u8]>>,
+    /// The copied entry's local header version-needed, so the copy's local header
+    /// keeps the source's value instead of a recomputed one. `None` recomputes it.
+    pub(crate) local_version_needed: Option<u16>,
 }
 
 /// re-export
@@ -84,6 +87,9 @@ pub struct ZipFileData {
     pub central_header_start: u64,
     /// Specifies where the compressed data of the file starts
     pub data_start: OnceLock<u64>,
+    /// The version needed from the local header, set when that header is parsed,
+    /// so a raw copy can write the same value instead of a recomputed one.
+    pub(crate) local_version_needed: OnceLock<u16>,
     /// External file attributes
     pub external_attributes: u32,
     /// Reserve local ZIP64 extra field
@@ -197,6 +203,8 @@ impl ZipFileData {
 
                 // Parse static-sized fields and check the magic value.
                 let block = ZipLocalEntryBlock::parse(reader)?;
+                // A raw copy writes the local header again; keep its version-needed.
+                let _ = self.local_version_needed.set(block.version_made_by);
 
                 // Each of these fields must be converted to u64 before adding, as the result may
                 // easily overflow a u16.
@@ -558,6 +566,9 @@ impl ZipFileData {
             file_comment_raw: None,
             header_start,
             data_start: OnceLock::new(),
+            local_version_needed: raw_values
+                .local_version_needed
+                .map_or_else(OnceLock::new, OnceLock::from),
             central_header_start: 0,
             external_attributes,
             large_file: options.large_file,
@@ -604,6 +615,7 @@ impl ZipFileData {
             // not available.
             header_start: 0,
             data_start: OnceLock::new(),
+            local_version_needed: OnceLock::from(u16::from(version_made_by)),
             central_header_start: 0,
             // The external_attributes field is only available in the central directory.
             // We set this to zero, which should be valid as the docs state 'If input came

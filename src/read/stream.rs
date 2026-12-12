@@ -913,14 +913,14 @@ pub fn read_zipfile_from_stream_with_options<'a, R: Read>(
 ) -> ZipResult<Option<ZipFile<'a, R>>> {
     let result = read_zipfile_from_stream_with_options_internal(reader, options)?;
     match result {
-        ReadFromStreamResult::File(file) => Ok(Some(file)),
+        ReadFromStreamResult::File(file) => Ok(Some(*file)),
         ReadFromStreamResult::CentralDirectoryHeader => Ok(None),
         ReadFromStreamResult::EndOfCentralDirectory => Ok(None),
     }
 }
 
 enum ReadFromStreamResult<'a, R: Read> {
-    File(ZipFile<'a, R>),
+    File(Box<ZipFile<'a, R>>),
     CentralDirectoryHeader,
     EndOfCentralDirectory,
 }
@@ -992,11 +992,11 @@ fn read_zipfile_from_stream_with_options_internal<'a, R: Read>(
 
     let limit_reader = reader.take(data.compressed_size);
     let reader = data.make_reader(limit_reader, options)?;
-    Ok(File(ZipFile {
+    Ok(File(Box::new(ZipFile {
         file_name_raw: Cow::Owned(file_name_raw),
         data: Cow::Owned(data),
         reader,
-    }))
+    })))
 }
 
 #[cfg(test)]
