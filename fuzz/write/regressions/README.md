@@ -63,3 +63,9 @@ Replayed by `fuzz/replay.sh` in the `fuzz_regressions` CI job. Each must finish 
   drops trailing bytes when fewer than 4 follow `flags`, so the rewritten central directory shrank by 3 bytes and
   `finalize` zeroed `dir_start` and moved the footer to EOF. Fixed by treating entries with central-directory
   extra fields that shrink on reopen as non-streamable.
+- `central-zip64-extra-not-reserved.bin`: found 2026-12-11 (run 48857865782, --no-default-features).
+  A deep copy of an entry written as a large file kept its ZIP64 flag, so `finish` generated a 20-byte
+  ZIP64 extra field in the central header that `max_path_len_for` did not reserve; the clamped path
+  then left the entry 20 bytes over `u16::MAX` and `finish` failed with "Central directory header size
+  exceeds 64KiB: 65555". Harness-only fix: reserve the generated ZIP64 extra field in the local and
+  central header lengths.

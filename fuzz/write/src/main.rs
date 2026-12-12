@@ -112,6 +112,13 @@ fn truncate_to_char_boundary(s: &mut String, max_bytes: usize) {
     s.truncate(end);
 }
 
+/// `ZipWriter` generates a ZIP64 extra field of its own for an entry that is large or was copied
+/// from one: both sizes as `u64` in every header (20 bytes with the id and length), plus the
+/// offset in the central one (8 bytes). The clamp below has to leave room for it, because a copy
+/// keeps the source entry's large-file flag and that is not visible in the operation's options.
+const GENERATED_ZIP64_LOCAL_LEN: usize = size_of::<u16>() + size_of::<u16>() + 2 * size_of::<u64>();
+const GENERATED_ZIP64_CENTRAL_LEN: usize = GENERATED_ZIP64_LOCAL_LEN + size_of::<u64>();
+
 fn max_path_len_for(basic: &BasicFileOperation<'_, '_>) -> Option<usize> {
     let local_entry_len_without_path = basic
         .options()
@@ -121,6 +128,7 @@ fn max_path_len_for(basic: &BasicFileOperation<'_, '_>) -> Option<usize> {
                 .iter()
                 .map(|x| x.full_size(true))
                 .sum::<usize>()
+                + GENERATED_ZIP64_LOCAL_LEN
         })
         .unwrap_or(0)
         + size_of::<Magic>()
@@ -134,6 +142,7 @@ fn max_path_len_for(basic: &BasicFileOperation<'_, '_>) -> Option<usize> {
                 .map(|x| x.full_size(false))
                 .sum::<usize>()
                 + options.file_comment().map_or(0, |c| c.len())
+                + GENERATED_ZIP64_CENTRAL_LEN
         })
         .unwrap_or(0)
         + size_of::<Magic>()
